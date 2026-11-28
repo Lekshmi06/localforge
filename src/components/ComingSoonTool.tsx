@@ -2,7 +2,7 @@ import { ArrowLeft, Clock } from 'lucide-react';
 import type { ToolId } from './Sidebar';
 
 const TOOL_DETAILS: Record<
-  Exclude<ToolId, 'compress-office'>,
+  Exclude<ToolId, 'compress-office' | 'convert-format'>,
   { title: string; description: string }
 > = {
   'merge-pdf': {
@@ -15,11 +15,6 @@ const TOOL_DETAILS: Record<
     description:
       'Reduce PNG, JPEG, and WebP file sizes offline with visual quality presets.',
   },
-  'convert-format': {
-    title: 'Convert Format',
-    description:
-      'Convert images between PNG, JPEG, and WebP instantly on your device.',
-  },
   'qr-code': {
     title: 'QR Code Generator',
     description:
@@ -28,7 +23,7 @@ const TOOL_DETAILS: Record<
 };
 
 interface ComingSoonToolProps {
-  toolId: Exclude<ToolId, 'compress-office'>;
+  toolId: Exclude<ToolId, 'compress-office' | 'convert-format'>;
   onReturnToWorkspace: () => void;
 }
 

@@ -1,4 +1,4 @@
-export type PresetId = 'high' | 'balanced' | 'maximum' | 'ultra';
+export type PresetId = 'light' | 'medium' | 'strong';
 
 export interface CompressionPreset {
   id: PresetId;
@@ -12,42 +12,32 @@ export interface CompressionPreset {
 }
 
 export const COMPRESSION_PRESETS: Record<PresetId, CompressionPreset> = {
-  high: {
-    id: 'high',
-    label: 'High Quality',
-    description: 'Max 2200px · 85% quality · Keep PNG',
-    maxWidth: 2200,
+  light: {
+    id: 'light',
+    label: 'Light Compression',
+    description: 'Best quality, slight size reduction',
+    maxWidth: 2000,
     quality: 0.85,
-    maxSizeMB: 1.5,
+    maxSizeMB: 1.2,
     convertPngToJpeg: false,
   },
-  balanced: {
-    id: 'balanced',
-    label: 'Balanced',
+  medium: {
+    id: 'medium',
+    label: 'Medium Compression',
     badge: 'Recommended',
-    description: 'Max 1400px · 72% quality · Keep PNG',
-    maxWidth: 1400,
-    quality: 0.72,
-    maxSizeMB: 0.5,
+    description: 'Balanced quality and file size',
+    maxWidth: 1300,
+    quality: 0.70,
+    maxSizeMB: 0.35,
     convertPngToJpeg: false,
   },
-  maximum: {
-    id: 'maximum',
-    label: 'Maximum Compression',
-    description: 'Max 1000px · 55% quality · PNG → JPG',
-    maxWidth: 1000,
-    quality: 0.55,
+  strong: {
+    id: 'strong',
+    label: 'Strong Compression',
+    description: 'Smallest size, best for email & WhatsApp',
+    maxWidth: 900,
+    quality: 0.50,
     maxSizeMB: 0.12,
-    convertPngToJpeg: true,
-  },
-  ultra: {
-    id: 'ultra',
-    label: 'Email / Web Ready',
-    badge: 'Ultra',
-    description: 'Max 850px · 45% quality · Target ~10MB',
-    maxWidth: 850,
-    quality: 0.45,
-    maxSizeMB: 0.1,
     convertPngToJpeg: true,
   },
 };

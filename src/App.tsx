@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ComingSoonTool } from './components/ComingSoonTool';
 import { CompressOfficeTool } from './components/CompressOfficeTool';
+import { ConvertFormatTool } from './components/ConvertFormatTool';
 import { Header } from './components/Header';
 import { Sidebar, type ToolId } from './components/Sidebar';
 
@@ -31,6 +32,8 @@ export function App() {
         <main className="flex-1 overflow-y-auto px-4 py-8 sm:px-8 lg:px-10">
           {activeTool === 'compress-office' ? (
             <CompressOfficeTool />
+          ) : activeTool === 'convert-format' ? (
+            <ConvertFormatTool />
           ) : (
             <ComingSoonTool
               toolId={activeTool}

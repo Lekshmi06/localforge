@@ -53,7 +53,6 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'convert-format',
         label: 'Convert Format',
         icon: RefreshCw,
-        comingSoon: true,
       },
     ],
   },

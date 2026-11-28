@@ -3,10 +3,12 @@ import {
   AlertCircle,
   Archive,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileArchive,
   Info,
   Loader2,
+  Play,
   RefreshCw,
   Trash2,
   UploadCloud,
@@ -35,7 +37,7 @@ import {
   getCompressedFileName,
 } from '../utils/format';
 
-const PRESET_ORDER: PresetId[] = ['balanced', 'maximum', 'ultra', 'high'];
+const PRESET_ORDER: PresetId[] = ['light', 'medium', 'strong'];
 
 const ACCEPTED_MIME_AND_EXT =
   '.pptx,.docx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -46,10 +48,11 @@ interface RejectedNotice {
 }
 
 export function CompressOfficeTool() {
-  const [presetId, setPresetId] = useState<PresetId>('balanced');
+  const [presetId, setPresetId] = useState<PresetId>('medium');
   const [convertPngToJpeg, setConvertPngToJpeg] = useState<boolean>(
-    COMPRESSION_PRESETS.balanced.convertPngToJpeg,
+    COMPRESSION_PRESETS.medium.convertPngToJpeg,
   );
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [queue, setQueue] = useState<OfficeQueueItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isZippingAll, setIsZippingAll] = useState(false);
@@ -60,35 +63,47 @@ export function CompressOfficeTool() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<Worker | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const batchSettingsRef = useRef<{
+    presetId: PresetId;
+    convertPngToJpeg: boolean;
+  }>({
+    presetId: 'medium',
+    convertPngToJpeg: COMPRESSION_PRESETS.medium.convertPngToJpeg,
+  });
 
-  const startItemInWorker = useCallback((item: OfficeQueueItem) => {
-    if (!workerRef.current) return;
-    activeIdRef.current = item.id;
-    setQueue((prev) =>
-      prev.map((q) =>
-        q.id === item.id
-          ? {
-              ...q,
-              status: 'processing',
-              stage: 'unpacking',
-              progress: 3,
-              stageMessage: 'Unpacking archive...',
-              error: undefined,
-              note: undefined,
-            }
-          : q,
-      ),
-    );
-    const payload: OfficeWorkerRequest = {
-      id: item.id,
-      file: item.file,
-      preset: {
-        ...COMPRESSION_PRESETS[item.presetId],
-        convertPngToJpeg: item.convertPngToJpeg,
-      },
-    };
-    workerRef.current.postMessage(payload);
-  }, []);
+  const startItemInWorker = useCallback(
+    (item: OfficeQueueItem, effectivePresetId: PresetId, effectivePngToJpeg: boolean) => {
+      if (!workerRef.current) return;
+      activeIdRef.current = item.id;
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === item.id
+            ? {
+                ...q,
+                presetId: effectivePresetId,
+                convertPngToJpeg: effectivePngToJpeg,
+                status: 'processing',
+                stage: 'unpacking',
+                progress: 3,
+                stageMessage: 'Opening document...',
+                error: undefined,
+                note: undefined,
+              }
+            : q,
+        ),
+      );
+      const payload: OfficeWorkerRequest = {
+        id: item.id,
+        file: item.file,
+        preset: {
+          ...COMPRESSION_PRESETS[effectivePresetId],
+          convertPngToJpeg: effectivePngToJpeg,
+        },
+      };
+      workerRef.current.postMessage(payload);
+    },
+    [],
+  );
 
   useEffect(() => {
     const worker = new Worker(
@@ -118,13 +133,13 @@ export function CompressOfficeTool() {
 
       if (msg.type === 'result') {
         activeIdRef.current = null;
-        setQueue((prev) =>
-          prev.map((item) =>
+        setQueue((prev) => {
+          const updated = prev.map((item) =>
             item.id === msg.id
               ? {
                   ...item,
-                  status: 'completed',
-                  stage: 'done',
+                  status: 'completed' as const,
+                  stage: 'done' as const,
                   progress: 100,
                   stageMessage: msg.keptOriginal
                     ? 'Already optimized'
@@ -138,27 +153,41 @@ export function CompressOfficeTool() {
                   note: msg.note,
                 }
               : item,
-          ),
-        );
+          );
+          const nextQueued = updated.find((item) => item.status === 'queued');
+          if (nextQueued) {
+            const { presetId: pId, convertPngToJpeg: pngToJpg } =
+              batchSettingsRef.current;
+            queueMicrotask(() => startItemInWorker(nextQueued, pId, pngToJpg));
+          }
+          return updated;
+        });
         return;
       }
 
       if (msg.type === 'error') {
         activeIdRef.current = null;
-        setQueue((prev) =>
-          prev.map((item) =>
+        setQueue((prev) => {
+          const updated = prev.map((item) =>
             item.id === msg.id
               ? {
                   ...item,
-                  status: 'error',
-                  stage: 'error',
+                  status: 'error' as const,
+                  stage: 'error' as const,
                   progress: 0,
                   stageMessage: 'Compression failed',
                   error: msg.error,
                 }
               : item,
-          ),
-        );
+          );
+          const nextQueued = updated.find((item) => item.status === 'queued');
+          if (nextQueued) {
+            const { presetId: pId, convertPngToJpeg: pngToJpg } =
+              batchSettingsRef.current;
+            queueMicrotask(() => startItemInWorker(nextQueued, pId, pngToJpg));
+          }
+          return updated;
+        });
       }
     };
 
@@ -168,19 +197,7 @@ export function CompressOfficeTool() {
       workerRef.current = null;
       activeIdRef.current = null;
     };
-  }, []);
-
-  // Automatically pick up the next queued item when the worker is idle
-  useEffect(() => {
-    if (activeIdRef.current !== null) return;
-    const isAnyProcessing = queue.some((item) => item.status === 'processing');
-    if (isAnyProcessing) return;
-
-    const nextQueued = queue.find((item) => item.status === 'queued');
-    if (nextQueued) {
-      startItemInWorker(nextQueued);
-    }
-  }, [queue, startItemInWorker]);
+  }, [startItemInWorker]);
 
   const handleSelectPreset = (id: PresetId) => {
     setPresetId(id);
@@ -212,7 +229,7 @@ export function CompressOfficeTool() {
             convertPngToJpeg,
             status: 'queued',
             progress: 0,
-            stageMessage: 'Queued...',
+            stageMessage: 'Ready to compress',
           });
         } else if (lowerName.endsWith('.ppt') || lowerName.endsWith('.doc')) {
           legacyOffice.push(file.name);
@@ -256,27 +273,40 @@ export function CompressOfficeTool() {
     setIsDragging(false);
   };
 
-  const handleRecompressAll = () => {
-    if (queue.some((item) => item.status === 'processing')) return;
-    setQueue((prev) =>
-      prev.map((item) => ({
-        ...item,
-        presetId,
-        convertPngToJpeg,
-        status: 'queued',
-        stage: undefined,
-        progress: 0,
-        stageMessage: 'Queued...',
-        compressedBlob: undefined,
-        compressedSize: undefined,
-        imagesProcessed: undefined,
-        imagesCompressed: undefined,
-        imagesConvertedToJpeg: undefined,
-        keptOriginal: undefined,
-        note: undefined,
-        error: undefined,
-      })),
-    );
+  const handleStartCompression = () => {
+    if (isProcessing) return;
+    batchSettingsRef.current = { presetId, convertPngToJpeg };
+
+    const firstQueued = queue.find((item) => item.status === 'queued');
+    if (firstQueued) {
+      startItemInWorker(firstQueued, presetId, convertPngToJpeg);
+      return;
+    }
+
+    // Re-compress completed/errored items with current settings
+    const resetQueue: OfficeQueueItem[] = queue.map((item) => ({
+      ...item,
+      presetId,
+      convertPngToJpeg,
+      status: 'queued',
+      stage: undefined,
+      progress: 0,
+      stageMessage: 'Ready to compress',
+      compressedBlob: undefined,
+      compressedSize: undefined,
+      imagesProcessed: undefined,
+      imagesCompressed: undefined,
+      imagesConvertedToJpeg: undefined,
+      keptOriginal: undefined,
+      note: undefined,
+      error: undefined,
+    }));
+    setQueue(resetQueue);
+    if (resetQueue[0]) {
+      queueMicrotask(() =>
+        startItemInWorker(resetQueue[0], presetId, convertPngToJpeg),
+      );
+    }
   };
 
   const handleRemoveItem = (id: string) => {
@@ -284,7 +314,7 @@ export function CompressOfficeTool() {
   };
 
   const handleClearAll = () => {
-    if (queue.some((item) => item.status === 'processing')) return;
+    if (isProcessing) return;
     setQueue([]);
     setRejectedNotice(null);
   };
@@ -297,15 +327,16 @@ export function CompressOfficeTool() {
     [queue],
   );
 
-  const hasOutdatedSettings = useMemo(
-    () =>
-      queue.some(
-        (item) =>
-          item.status === 'completed' &&
-          (item.presetId !== presetId ||
-            item.convertPngToJpeg !== convertPngToJpeg),
-      ),
-    [queue, presetId, convertPngToJpeg],
+  const queuedCount = useMemo(
+    () => queue.filter((item) => item.status === 'queued').length,
+    [queue],
+  );
+
+  const hasOutdatedSettings = queue.some(
+    (item) =>
+      item.status === 'completed' &&
+      (item.presetId !== presetId ||
+        item.convertPngToJpeg !== convertPngToJpeg),
   );
 
   const isProcessing = queue.some((item) => item.status === 'processing');
@@ -374,103 +405,12 @@ export function CompressOfficeTool() {
           </div>
         </div>
         <p className="text-sm text-slate-400">
-          Optimize embedded images inside PowerPoint (.pptx) and Word (.docx)
-          documents locally in your browser while preserving layouts and XML
-          media relationships.
+          Shrink PowerPoint presentations and Word documents right in your
+          browser without losing your layout.
         </p>
       </div>
 
-      {/* Compression Preset Selector */}
-      <section aria-labelledby="preset-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            id="preset-heading"
-            className="text-xs font-semibold uppercase tracking-wider text-slate-400"
-          >
-            Compression Preset
-          </h2>
-          {hasOutdatedSettings && !isProcessing && (
-            <button
-              type="button"
-              onClick={handleRecompressAll}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#6366F1]/40 bg-[#6366F1]/15 px-3 py-1 text-xs font-medium text-indigo-200 transition hover:bg-[#6366F1]/25"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Re-compress queue with {COMPRESSION_PRESETS[presetId].label}
-            </button>
-          )}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {PRESET_ORDER.map((id) => {
-            const preset = COMPRESSION_PRESETS[id];
-            const selected = presetId === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleSelectPreset(id)}
-                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
-                  selected
-                    ? 'border-[#6366F1] bg-[#6366F1]/12 shadow-sm shadow-[#6366F1]/15'
-                    : 'border-[#1E293B] bg-[#131A2A] hover:border-slate-600'
-                }`}
-              >
-                <div className="flex w-full items-center justify-between gap-1.5">
-                  <span className="text-sm font-semibold text-white">
-                    {preset.label}
-                  </span>
-                  {preset.badge && (
-                    <span className="shrink-0 rounded-full bg-[#6366F1]/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
-                      {preset.badge}
-                    </span>
-                  )}
-                </div>
-                <span className="mt-1 text-xs text-slate-400">
-                  {preset.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* PNG-to-JPEG Toggle */}
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-[#1E293B] bg-[#131A2A] px-4 py-3">
-          <div className="space-y-0.5">
-            <label
-              htmlFor="png-to-jpeg-toggle"
-              className="cursor-pointer text-sm font-medium text-slate-200"
-            >
-              Convert PNGs to JPEG for maximum size reduction (recommended for
-              large docs)
-            </label>
-            <p className="text-xs text-slate-400">
-              Flattens transparency onto white and updates internal .rels and
-              [Content_Types].xml references automatically.
-            </p>
-          </div>
-          <button
-            id="png-to-jpeg-toggle"
-            type="button"
-            role="switch"
-            aria-checked={convertPngToJpeg}
-            onClick={() => setConvertPngToJpeg((prev) => !prev)}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
-              convertPngToJpeg
-                ? 'border-[#6366F1] bg-[#6366F1]'
-                : 'border-[#1E293B] bg-[#0B0F19]'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                convertPngToJpeg ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
-      </section>
-
-      {/* Dropzone */}
+      {/* 1. Upload-First Dropzone (Always at the very top) */}
       <div
         role="button"
         tabIndex={0}
@@ -484,7 +424,7 @@ export function CompressOfficeTool() {
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
-        className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-11 text-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
+        className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-8 text-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] sm:py-10 ${
           isDragging
             ? 'border-[#6366F1] bg-[#6366F1]/10'
             : 'border-[#1E293B] bg-[#131A2A] hover:border-[#6366F1]/60 hover:bg-[#131A2A]/90'
@@ -504,18 +444,17 @@ export function CompressOfficeTool() {
           }}
         />
 
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-[#1E293B] bg-[#0B0F19] text-[#6366F1] transition group-hover:scale-105">
-          <UploadCloud className="h-6 w-6" />
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[#1E293B] bg-[#0B0F19] text-[#6366F1] transition group-hover:scale-105">
+          <UploadCloud className="h-5 w-5" />
         </div>
 
         <p className="text-base font-medium text-white">
-          Drop your <span className="text-[#6366F1]">.pptx</span> or{' '}
-          <span className="text-[#6366F1]">.docx</span> files here, or click to
-          browse
+          {queue.length > 0
+            ? 'Add more .pptx or .docx files'
+            : 'Select Files or drop .pptx / .docx here'}
         </p>
         <p className="mt-1 text-xs text-slate-400">
-          Supports single or batch PowerPoint &amp; Word documents · Processed
-          100% locally
+          Supports single or multiple files · Stays 100% on your device
         </p>
       </div>
 
@@ -532,21 +471,11 @@ export function CompressOfficeTool() {
             />
             <div className="space-y-1">
               {rejectedNotice.legacyOffice.length > 0 && (
-                <p
-                  title="Legacy binary .ppt and .doc files are not OpenXML archives and cannot be unpacked locally. Save them as .pptx or .docx first."
-                >
+                <p>
                   <span className="font-semibold">
-                    Legacy .ppt and .doc formats are not supported:
+                    Older .ppt and .doc files are not supported:
                   </span>{' '}
-                  {rejectedNotice.legacyOffice.join(', ')}. Only modern{' '}
-                  <code className="rounded bg-amber-900/50 px-1 py-0.5 text-xs">
-                    .pptx
-                  </code>{' '}
-                  and{' '}
-                  <code className="rounded bg-amber-900/50 px-1 py-0.5 text-xs">
-                    .docx
-                  </code>{' '}
-                  (OpenXML) files are supported—please re-save as{' '}
+                  {rejectedNotice.legacyOffice.join(', ')}. Please save them as{' '}
                   <code className="rounded bg-amber-900/50 px-1 py-0.5 text-xs">
                     .pptx
                   </code>{' '}
@@ -576,9 +505,140 @@ export function CompressOfficeTool() {
         </div>
       )}
 
-      {/* Batch Queue */}
+      {/* 2. Progressive Disclosure: Compression Options & Action Button */}
       {queue.length > 0 && (
-        <section className="space-y-3" aria-label="Compression queue">
+        <section
+          aria-labelledby="preset-heading"
+          className="space-y-3 rounded-2xl border border-[#1E293B] bg-[#131A2A]/70 p-4 sm:p-5"
+        >
+          <h2
+            id="preset-heading"
+            className="text-xs font-semibold uppercase tracking-wider text-slate-400"
+          >
+            Choose Compression Level
+          </h2>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {PRESET_ORDER.map((id) => {
+              const preset = COMPRESSION_PRESETS[id];
+              const selected = presetId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => handleSelectPreset(id)}
+                  className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
+                    selected
+                      ? 'border-[#6366F1] bg-[#6366F1]/15 shadow-sm shadow-[#6366F1]/15'
+                      : 'border-[#1E293B] bg-[#0B0F19]/80 hover:border-slate-600'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-1.5">
+                    <span className="text-sm font-semibold text-white">
+                      {preset.label}
+                    </span>
+                    {preset.badge && (
+                      <span className="shrink-0 rounded-full bg-[#6366F1]/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+                        {preset.badge}
+                      </span>
+                    )}
+                  </div>
+                  <span className="mt-1 text-xs text-slate-400">
+                    {preset.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Collapsed Advanced Options Accordion */}
+          <div className="rounded-xl border border-[#1E293B] bg-[#0B0F19]/70">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((prev) => !prev)}
+              aria-expanded={advancedOpen}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:text-white"
+            >
+              <span>Advanced Options</span>
+              <ChevronDown
+                className={`h-4 w-4 text-slate-400 transition-transform ${
+                  advancedOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {advancedOpen && (
+              <div className="flex items-center justify-between gap-4 border-t border-[#1E293B] px-4 py-3">
+                <div className="space-y-0.5">
+                  <label
+                    htmlFor="png-to-jpeg-toggle"
+                    className="cursor-pointer text-sm font-medium text-slate-200"
+                  >
+                    Convert PNGs to JPEG
+                  </label>
+                  <p className="text-xs text-slate-400">
+                    Converts heavy screenshots to JPEG for much smaller files.
+                  </p>
+                </div>
+                <button
+                  id="png-to-jpeg-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={convertPngToJpeg}
+                  disabled={isProcessing}
+                  onClick={() => setConvertPngToJpeg((prev) => !prev)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
+                    convertPngToJpeg
+                      ? 'border-[#6366F1] bg-[#6366F1]'
+                      : 'border-[#1E293B] bg-[#131A2A]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                      convertPngToJpeg ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Primary Compress Action */}
+          {(queuedCount > 0 || hasOutdatedSettings || isProcessing) && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={handleStartCompression}
+                disabled={isProcessing}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#6366F1] px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#6366F1]/25 transition hover:bg-[#5558E8] disabled:opacity-60 sm:w-auto"
+              >
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Compressing...
+                  </>
+                ) : queuedCount > 0 ? (
+                  <>
+                    <Play className="h-4 w-4 fill-current" />
+                    Compress {queuedCount}{' '}
+                    {queuedCount === 1 ? 'File' : 'Files'}
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-4 w-4" />
+                    Re-compress with {COMPRESSION_PRESETS[presetId].label}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 3. Batch Queue */}
+      {queue.length > 0 && (
+        <section className="space-y-3" aria-label="File queue">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#131A2A] px-4 py-3">
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="font-medium text-slate-200">
@@ -662,12 +722,9 @@ export function CompressOfficeTool() {
                           <span className="rounded-md border border-[#6366F1]/30 bg-[#6366F1]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
                             {item.docKind}
                           </span>
-                          <span className="rounded-md border border-[#1E293B] bg-[#0B0F19] px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
-                            {COMPRESSION_PRESETS[item.presetId].label}
-                          </span>
-                          {item.convertPngToJpeg && (
-                            <span className="rounded-md border border-[#1E293B] bg-[#0B0F19] px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                              PNG→JPG
+                          {item.status !== 'queued' && (
+                            <span className="rounded-md border border-[#1E293B] bg-[#0B0F19] px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+                              {COMPRESSION_PRESETS[item.presetId].label}
                             </span>
                           )}
                         </div>
@@ -689,16 +746,6 @@ export function CompressOfficeTool() {
                                 Kept original
                               </span>
                             )}
-                            {item.imagesProcessed !== undefined &&
-                              item.imagesProcessed > 0 && (
-                                <span className="text-slate-500">
-                                  · {item.imagesCompressed ?? 0}/
-                                  {item.imagesProcessed} images optimized
-                                  {item.imagesConvertedToJpeg
-                                    ? ` (${item.imagesConvertedToJpeg} PNG→JPG)`
-                                    : ''}
-                                </span>
-                              )}
                           </div>
                         ) : item.status === 'error' ? (
                           <p className="mt-1 text-xs text-rose-400">
@@ -746,8 +793,7 @@ export function CompressOfficeTool() {
                   </div>
 
                   {/* Live Progress Bar */}
-                  {(item.status === 'processing' ||
-                    item.status === 'queued') && (
+                  {item.status === 'processing' && (
                     <div className="mt-3 space-y-1.5">
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0B0F19]">
                         <div
@@ -758,7 +804,7 @@ export function CompressOfficeTool() {
                     </div>
                   )}
 
-                  {/* Edge-case info note (already optimized or no compressible images) */}
+                  {/* Edge-case info note */}
                   {item.status === 'completed' && item.note && (
                     <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#1E293B] bg-[#0B0F19] px-3 py-2 text-xs text-slate-300">
                       <Info className="h-3.5 w-3.5 shrink-0 text-[#6366F1]" />
