@@ -1,68 +1,7 @@
-import {
-  FileArchive,
-  FilePlus2,
-  ImageDown,
-  QrCode,
-  RefreshCw,
-  X,
-} from 'lucide-react';
-import type { ComponentType } from 'react';
+import { X } from 'lucide-react';
+import { NAV_GROUPS, type ToolId } from '../types/navigation';
 
-export type ToolId =
-  | 'compress-office'
-  | 'merge-pdf'
-  | 'compress-image'
-  | 'convert-format'
-  | 'qr-code';
-
-interface NavItem {
-  id: ToolId;
-  label: string;
-  icon: ComponentType<{ className?: string }>;
-  comingSoon?: boolean;
-}
-
-interface NavGroup {
-  title: string;
-  items: NavItem[];
-}
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    title: 'Documents',
-    items: [
-      { id: 'compress-office', label: 'Compress PPTX / DOCX', icon: FileArchive },
-      {
-        id: 'merge-pdf',
-        label: 'Merge PDF',
-        icon: FilePlus2,
-        comingSoon: true,
-      },
-    ],
-  },
-  {
-    title: 'Image & Media',
-    items: [
-      {
-        id: 'compress-image',
-        label: 'Compress Image',
-        icon: ImageDown,
-        comingSoon: true,
-      },
-      {
-        id: 'convert-format',
-        label: 'Convert Format',
-        icon: RefreshCw,
-      },
-    ],
-  },
-  {
-    title: 'Generators',
-    items: [
-      { id: 'qr-code', label: 'QR Code', icon: QrCode, comingSoon: true },
-    ],
-  },
-];
+export type { ToolId };
 
 interface SidebarProps {
   activeTool: ToolId;

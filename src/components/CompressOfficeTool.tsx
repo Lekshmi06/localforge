@@ -39,6 +39,12 @@ import {
 
 const PRESET_ORDER: PresetId[] = ['light', 'medium', 'strong'];
 
+const MOBILE_SHORT_LABELS: Record<PresetId, string> = {
+  light: 'Light',
+  medium: 'Medium',
+  strong: 'Strong',
+};
+
 const ACCEPTED_MIME_AND_EXT =
   '.pptx,.docx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -505,22 +511,22 @@ export function CompressOfficeTool() {
         </div>
       )}
 
-      {/* 2. Progressive Disclosure: Compression Options & Action Button */}
-      {queue.length > 0 && (
-        <section
-          aria-labelledby="preset-heading"
-          className="space-y-3 rounded-2xl border border-[#1E293B] bg-[#131A2A]/70 p-4 sm:p-5"
+      {/* 2. Compression Options (Always visible below dropzone) */}
+      <section
+        aria-labelledby="preset-heading"
+        className="space-y-3 rounded-2xl border border-[#1E293B] bg-[#131A2A]/70 p-4 sm:p-5"
+      >
+        <h2
+          id="preset-heading"
+          className="text-xs font-semibold uppercase tracking-wider text-slate-400"
         >
-          <h2
-            id="preset-heading"
-            className="text-xs font-semibold uppercase tracking-wider text-slate-400"
-          >
-            Choose Compression Level
-          </h2>
+          Choose Compression Level
+        </h2>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+        {/* Mobile (< md): Compact 3-column segmented bar + single subtitle line */}
+        <div className="space-y-2 md:hidden">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#1E293B] bg-[#0B0F19] p-1">
             {PRESET_ORDER.map((id) => {
-              const preset = COMPRESSION_PRESETS[id];
               const selected = presetId === id;
               return (
                 <button
@@ -528,84 +534,125 @@ export function CompressOfficeTool() {
                   type="button"
                   disabled={isProcessing}
                   onClick={() => handleSelectPreset(id)}
-                  className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
+                  className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
                     selected
-                      ? 'border-[#6366F1] bg-[#6366F1]/15 shadow-sm shadow-[#6366F1]/15'
-                      : 'border-[#1E293B] bg-[#0B0F19]/80 hover:border-slate-600'
+                      ? 'bg-[#6366F1] text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <div className="flex w-full items-center justify-between gap-1.5">
-                    <span className="text-sm font-semibold text-white">
-                      {preset.label}
-                    </span>
-                    {preset.badge && (
-                      <span className="shrink-0 rounded-full bg-[#6366F1]/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
-                        {preset.badge}
-                      </span>
-                    )}
-                  </div>
-                  <span className="mt-1 text-xs text-slate-400">
-                    {preset.description}
-                  </span>
+                  <span>{MOBILE_SHORT_LABELS[id]}</span>
+                  {id === 'medium' && (
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        selected ? 'bg-white' : 'bg-[#6366F1]'
+                      }`}
+                      title="Recommended"
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
-
-          {/* Collapsed Advanced Options Accordion */}
-          <div className="rounded-xl border border-[#1E293B] bg-[#0B0F19]/70">
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen((prev) => !prev)}
-              aria-expanded={advancedOpen}
-              className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:text-white"
-            >
-              <span>Advanced Options</span>
-              <ChevronDown
-                className={`h-4 w-4 text-slate-400 transition-transform ${
-                  advancedOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {advancedOpen && (
-              <div className="flex items-center justify-between gap-4 border-t border-[#1E293B] px-4 py-3">
-                <div className="space-y-0.5">
-                  <label
-                    htmlFor="png-to-jpeg-toggle"
-                    className="cursor-pointer text-sm font-medium text-slate-200"
-                  >
-                    Convert PNGs to JPEG
-                  </label>
-                  <p className="text-xs text-slate-400">
-                    Converts heavy screenshots to JPEG for much smaller files.
-                  </p>
-                </div>
-                <button
-                  id="png-to-jpeg-toggle"
-                  type="button"
-                  role="switch"
-                  aria-checked={convertPngToJpeg}
-                  disabled={isProcessing}
-                  onClick={() => setConvertPngToJpeg((prev) => !prev)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
-                    convertPngToJpeg
-                      ? 'border-[#6366F1] bg-[#6366F1]'
-                      : 'border-[#1E293B] bg-[#131A2A]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                      convertPngToJpeg ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
+          <p className="px-1 text-center text-xs text-slate-400">
+            {COMPRESSION_PRESETS[presetId].badge && (
+              <span className="mr-1.5 font-medium text-indigo-300">
+                {COMPRESSION_PRESETS[presetId].badge} ·
+              </span>
             )}
-          </div>
+            {COMPRESSION_PRESETS[presetId].description}
+          </p>
+        </div>
 
-          {/* Primary Compress Action */}
-          {(queuedCount > 0 || hasOutdatedSettings || isProcessing) && (
+        {/* Desktop (md and up): Full 3-card preset layout */}
+        <div className="hidden md:grid md:grid-cols-3 md:gap-3">
+          {PRESET_ORDER.map((id) => {
+            const preset = COMPRESSION_PRESETS[id];
+            const selected = presetId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                disabled={isProcessing}
+                onClick={() => handleSelectPreset(id)}
+                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
+                  selected
+                    ? 'border-[#6366F1] bg-[#6366F1]/15 shadow-sm shadow-[#6366F1]/15'
+                    : 'border-[#1E293B] bg-[#0B0F19]/80 hover:border-slate-600'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span className="text-sm font-semibold text-white">
+                    {preset.label}
+                  </span>
+                  {preset.badge && (
+                    <span className="shrink-0 rounded-full bg-[#6366F1]/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+                      {preset.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="mt-1 text-xs text-slate-400">
+                  {preset.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collapsed Advanced Options Accordion */}
+        <div className="rounded-xl border border-[#1E293B] bg-[#0B0F19]/70">
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((prev) => !prev)}
+            aria-expanded={advancedOpen}
+            className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:text-white"
+          >
+            <span>Advanced Options</span>
+            <ChevronDown
+              className={`h-4 w-4 text-slate-400 transition-transform ${
+                advancedOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {advancedOpen && (
+            <div className="flex items-center justify-between gap-4 border-t border-[#1E293B] px-4 py-3">
+              <div className="space-y-0.5">
+                <label
+                  htmlFor="png-to-jpeg-toggle"
+                  className="cursor-pointer text-sm font-medium text-slate-200"
+                >
+                  Convert PNGs to JPEG
+                </label>
+                <p className="text-xs text-slate-400">
+                  Converts heavy screenshots to JPEG for much smaller files.
+                </p>
+              </div>
+              <button
+                id="png-to-jpeg-toggle"
+                type="button"
+                role="switch"
+                aria-checked={convertPngToJpeg}
+                disabled={isProcessing}
+                onClick={() => setConvertPngToJpeg((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-60 ${
+                  convertPngToJpeg
+                    ? 'border-[#6366F1] bg-[#6366F1]'
+                    : 'border-[#1E293B] bg-[#131A2A]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    convertPngToJpeg ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Primary Compress Action (only when files are queued or settings changed) */}
+        {queue.length > 0 &&
+          (queuedCount > 0 || hasOutdatedSettings || isProcessing) && (
             <div className="flex justify-end pt-1">
               <button
                 type="button"
@@ -633,7 +680,13 @@ export function CompressOfficeTool() {
               </button>
             </div>
           )}
-        </section>
+      </section>
+
+      {/* Subtle Empty-State How-It-Works Strip */}
+      {queue.length === 0 && (
+        <p className="text-center text-xs text-slate-500">
+          1. Select file &bull; 2. Pick strength &bull; 3. Download locally
+        </p>
       )}
 
       {/* 3. Batch Queue */}

@@ -576,6 +576,14 @@ export function ConvertFormatTool() {
         </div>
       )}
 
+      {/* Subtle Empty-State How-It-Works Strip */}
+      {selectedFiles.length === 0 && (
+        <p className="text-center text-xs text-slate-500">
+          1. Select Word, PDF, or images &bull; 2. Convert in browser &bull; 3.
+          Download locally
+        </p>
+      )}
+
       {/* 2. Progressive Disclosure: Selected Files & Conversion Options */}
       {selectedFiles.length > 0 && mode && (
         <section className="space-y-4 rounded-2xl border border-[#1E293B] bg-[#131A2A]/80 p-4 sm:p-5">
